@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import re
 import shutil
 import subprocess
 import json
@@ -186,30 +187,23 @@ fi
         content = f.read()
 
     # --------------------------------------------------------
-    # Prevent duplicate installation
+    # Remove any old block, then put the lock at the very TOP.
+    # It must run before Powerlevel10k instant prompt, which
+    # hides output and would make the lock invisible.
     # --------------------------------------------------------
 
-    if "# --- TERMUX LOCK ---" in content:
+    content = re.sub(
+        r"\n*# --- TERMUX LOCK ---.*?# --- END TERMUX LOCK ---\n*",
+        "\n",
+        content,
+        flags=re.DOTALL
+    )
 
-        console.print(
-            f"[bold yellow]"
-            f"Termux Lock autostart already configured in: {rc}"
-            f"[/bold yellow]"
-        )
-
-        return
-
-    # --------------------------------------------------------
-    # Add autostart
-    # --------------------------------------------------------
-
-    with open(rc, "a") as f:
-        f.write("\n" + block)
+    with open(rc, "w") as f:
+        f.write(block.lstrip("\n") + "\n" + content.lstrip("\n"))
 
     console.print(
-        f"[bold green]"
-        f"Autostart added to: {rc}"
-        f"[/bold green]"
+        f"[bold green]Autostart added to the top of: {rc}[/bold green]"
     )
 
 

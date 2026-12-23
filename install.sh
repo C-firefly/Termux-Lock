@@ -112,6 +112,13 @@ echo
 # Make Python files executable
 # ------------------------------------------------------------
 
+if [ -f "lock_fingerprint.py" ]; then
+    chmod +x lock_fingerprint.py
+else
+    echo "[!] lock_fingerprint.py is missing. Fingerprint features need it."
+    exit 1
+fi
+
 if [ -f "setup-lock.py" ]; then
     chmod +x setup-lock.py
 fi

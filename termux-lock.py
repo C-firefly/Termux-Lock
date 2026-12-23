@@ -19,6 +19,7 @@ from rich.align import Align
 # ============================================================
 
 signal.signal(signal.SIGINT, lambda x, y: None)
+signal.signal(signal.SIGTSTP, signal.SIG_IGN)
 
 
 # ============================================================
@@ -263,26 +264,19 @@ def locked_screen(data):
             )
         )
 
-        # Optional visual effect
-        try:
+        # Countdown until recovery (no cmatrix: killing it can
+        # leave the terminal broken)
+        while True:
 
-            subprocess.run(
-                ["cmatrix", "-L"],
-                timeout=5
-            )
+            left = int(300 - (time.time() - data.get("last_fail", 0)))
 
-        except (
-            FileNotFoundError,
-            subprocess.TimeoutExpired
-        ):
+            if left <= 0:
+                break
 
-            time.sleep(5)
+            print(f"\rTry again in {left // 60}:{left % 60:02d} ",
+                  end="", flush=True)
 
-        # Check whether recovery time has passed
-        data = decrypt()
-
-        if data["attempts"] > 0:
-            return data
+            time.sleep(1)
 
 
 # ============================================================

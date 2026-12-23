@@ -13,6 +13,9 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.align import Align
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lock_fingerprint import detect_fingerprint
+
 
 # ============================================================
 # PATH
@@ -101,80 +104,6 @@ def encrypt_save(data):
                 ).encode()
             )
         )
-
-
-# ============================================================
-# FINGERPRINT DETECTION
-# ============================================================
-
-def detect_fingerprint():
-
-    result_data = {
-        "fingerprint_supported": False,
-        "fingerprint_working": False,
-        "fingerprint_enrolled": False
-    }
-
-    try:
-
-        result = subprocess.run(
-            ["termux-fingerprint"],
-            capture_output=True,
-            text=True,
-            timeout=15
-        )
-
-        output = result.stdout.strip()
-
-        if not output:
-            return result_data
-
-        data = json.loads(output)
-
-        errors = data.get("errors", [])
-
-        # ----------------------------------------------------
-        # No fingerprint hardware
-        # ----------------------------------------------------
-
-        if "ERROR_NO_HARDWARE" in errors:
-
-            return result_data
-
-        # ----------------------------------------------------
-        # Hardware exists
-        # ----------------------------------------------------
-
-        result_data["fingerprint_supported"] = True
-
-        # ----------------------------------------------------
-        # Check enrolled fingerprint
-        # ----------------------------------------------------
-
-        if "ERROR_NO_ENROLLED_FINGERPRINTS" in errors:
-
-            result_data["fingerprint_enrolled"] = False
-
-        else:
-
-            result_data["fingerprint_enrolled"] = True
-
-        # ----------------------------------------------------
-        # Termux fingerprint API is responding
-        # ----------------------------------------------------
-
-        result_data["fingerprint_working"] = True
-
-    except (
-        subprocess.TimeoutExpired,
-        FileNotFoundError,
-        json.JSONDecodeError,
-        OSError
-    ):
-
-        pass
-
-    return result_data
 
 
 # ============================================================
@@ -294,6 +223,21 @@ def show_fingerprint_status(data):
 # REFRESH FINGERPRINT
 # ============================================================
 
+def _apply_fingerprint_result(data, fingerprint):
+
+    data["fingerprint_supported"] = fingerprint["fingerprint_supported"]
+    data["fingerprint_working"] = fingerprint["fingerprint_working"]
+    data["fingerprint_enrolled"] = fingerprint["fingerprint_enrolled"]
+
+    # Automatically disable if fingerprint is unavailable
+    if not (
+        data["fingerprint_supported"]
+        and data["fingerprint_working"]
+        and data["fingerprint_enrolled"]
+    ):
+        data["use_fingerprint"] = False
+
+
 def refresh_fingerprint(data):
 
     os.system("clear")
@@ -310,55 +254,46 @@ def refresh_fingerprint(data):
         )
     )
 
-    time.sleep(0.5)
-
-    fingerprint = detect_fingerprint()
-
-    data["fingerprint_supported"] = (
-        fingerprint[
-            "fingerprint_supported"
-        ]
+    console.print(
+        Align.center(
+            "[bold yellow]"
+            "Touch the sensor when the prompt appears."
+            "[/bold yellow]"
+        )
     )
 
-    data["fingerprint_working"] = (
-        fingerprint[
-            "fingerprint_working"
-        ]
+    fingerprint = detect_fingerprint(
+        "Touch the sensor to refresh fingerprint status"
     )
 
-    data["fingerprint_enrolled"] = (
-        fingerprint[
-            "fingerprint_enrolled"
-        ]
-    )
+    # An inconclusive result (timeout, busy sensor) says nothing
+    # reliable, so the saved status is left untouched.
+    if fingerprint["conclusive"]:
 
-    # --------------------------------------------------------
-    # Automatically disable if fingerprint is unavailable
-    # --------------------------------------------------------
+        _apply_fingerprint_result(data, fingerprint)
 
-    if not (
-        data["fingerprint_supported"]
-        and
-        data["fingerprint_working"]
-        and
-        data["fingerprint_enrolled"]
-    ):
-
-        data["use_fingerprint"] = False
-
-    encrypt_save(data)
-
-    console.print()
+        encrypt_save(data)
 
     show_fingerprint_status(data)
 
     console.print()
 
-    console.print(
-        "[bold green]"
-        "✓ Fingerprint status updated."
-        "[/bold green]"
-    )
+    if fingerprint["conclusive"]:
+
+        console.print(
+            "[bold green]"
+            "✓ Fingerprint status updated."
+            "[/bold green]"
+        )
+
+    else:
+
+        console.print(
+            "[bold yellow]"
+            f"{fingerprint['message']}\n"
+            "Saved status was not changed."
+            "[/bold yellow]"
+        )
 
     time.sleep(3)
 
@@ -376,116 +311,58 @@ def enable_fingerprint(data):
     )
 
     console.print(
-        "[bold cyan]"
-        "Checking fingerprint..."
-        "[/bold cyan]"
+        Align.center(
+            "[bold cyan]"
+            "Touch the sensor to verify it works..."
+            "[/bold cyan]"
+        )
     )
 
-    time.sleep(0.5)
+    fingerprint = None
 
-    fingerprint = detect_fingerprint()
+    # A wrong finger gets one more chance
+    for _ in range(2):
 
-    # --------------------------------------------------------
-    # Save latest status
-    # --------------------------------------------------------
+        fingerprint = detect_fingerprint(
+            "Touch the sensor to enable fingerprint unlock"
+        )
 
-    data["fingerprint_supported"] = (
-        fingerprint[
-            "fingerprint_supported"
-        ]
-    )
+        if fingerprint["status"] != "failed":
+            break
 
-    data["fingerprint_working"] = (
-        fingerprint[
-            "fingerprint_working"
-        ]
-    )
+    if fingerprint["conclusive"]:
+        _apply_fingerprint_result(data, fingerprint)
 
-    data["fingerprint_enrolled"] = (
-        fingerprint[
-            "fingerprint_enrolled"
-        ]
-    )
+    console.print()
 
-    # --------------------------------------------------------
-    # Hardware check
-    # --------------------------------------------------------
+    if fingerprint["verified"]:
 
-    if not fingerprint[
-        "fingerprint_supported"
-    ]:
+        data["use_fingerprint"] = True
+
+        encrypt_save(data)
+
+        console.print(
+            Align.center(
+                "[bold green]"
+                "✓ Fingerprint unlock enabled!"
+                "[/bold green]"
+            )
+        )
+
+    else:
 
         data["use_fingerprint"] = False
 
         encrypt_save(data)
 
         console.print(
-            "\n[bold red]"
-            "Fingerprint hardware is not available."
-            "[/bold red]"
+            Align.center(
+                "[bold red]"
+                f"{fingerprint['message']}\n"
+                "Fingerprint unlock was NOT enabled."
+                "[/bold red]"
+            )
         )
-
-        time.sleep(3)
-
-        return
-
-    # --------------------------------------------------------
-    # Enrolled check
-    # --------------------------------------------------------
-
-    if not fingerprint[
-        "fingerprint_enrolled"
-    ]:
-
-        data["use_fingerprint"] = False
-
-        encrypt_save(data)
-
-        console.print(
-            "\n[bold yellow]"
-            "No fingerprint is enrolled on this device."
-            "[/bold yellow]"
-        )
-
-        time.sleep(3)
-
-        return
-
-    # --------------------------------------------------------
-    # API check
-    # --------------------------------------------------------
-
-    if not fingerprint[
-        "fingerprint_working"
-    ]:
-
-        data["use_fingerprint"] = False
-
-        encrypt_save(data)
-
-        console.print(
-            "\n[bold red]"
-            "Fingerprint service is not working."
-            "[/bold red]"
-        )
-
-        time.sleep(3)
-
-        return
-
-    # --------------------------------------------------------
-    # Enable
-    # --------------------------------------------------------
-
-    data["use_fingerprint"] = True
-
-    encrypt_save(data)
-
-    console.print(
-        "\n[bold green]"
-        "✓ Fingerprint unlock enabled!"
-        "[/bold green]"
-    )
 
     time.sleep(3)
 

@@ -129,7 +129,8 @@ Structure:
 └── LOCK/
     ├── setup-lock.py
     ├── termux-lock.py
-    └── termux-lock-config.py
+    ├── termux-lock-config.py
+    └── lock_fingerprint.py
 The original project files remain in your project directory.
 The installer uses copy instead of moving the files.
 🛠️ Configuration Manager
@@ -191,6 +192,7 @@ Copy the project files:
 cp setup-lock.py ~/.my_bin/LOCK/
 cp termux-lock.py ~/.my_bin/LOCK/
 cp termux-lock-config.py ~/.my_bin/LOCK/
+cp lock_fingerprint.py ~/.my_bin/LOCK/
 Make them executable:
 chmod +x ~/.my_bin/LOCK/*.py
 🔐 Setup Lock
@@ -240,6 +242,30 @@ or:
 3. Disable Fingerprint
 You can also refresh the fingerprint status:
 4. Refresh Fingerprint Status
+
+## 👆 Fingerprint (improved)
+
+Fingerprint logic now lives in one shared file, `lock_fingerprint.py`.
+
+- **Real verification.** `termux-fingerprint` always shows the Android
+  prompt, so setup and *Enable Fingerprint* now ask you to touch the
+  sensor and only enable fingerprint unlock after a successful scan.
+- **Clear results.** Wrong finger, cancelled prompt, sensor lockout,
+  no hardware, nothing enrolled and timeout are told apart instead of
+  all being treated as "no fingerprint".
+- **Timeout is not "no hardware".** If you don't touch the sensor,
+  *Refresh Fingerprint Status* keeps your saved status and tells you
+  nothing could be confirmed.
+- **Unlock retries.** At the lock screen a wrong finger gets up to 3
+  tries. Cancel, timeout or a locked sensor go straight to the password.
+- **Self-correcting.** If the fingerprint was removed in Android, the lock
+  stops asking until you refresh the status from `Lock`.
+- **Nicer prompt.** The Android dialog shows "Termux Lock" and a short
+  description (falls back automatically on older Termux:API versions).
+
+Note: anyone whose fingerprint is enrolled in Android can unlock Termux
+with it. Password fallback is always available.
+
 📱 Fingerprint Detection
 The system uses:
 termux-fingerprint
@@ -294,6 +320,7 @@ Termux-Lock-System/
 ├── setup-lock.py
 ├── termux-lock.py
 ├── termux-lock-config.py
+├── lock_fingerprint.py
 └── README.md
 Installed files:
 ~/.my_bin/
@@ -301,7 +328,8 @@ Installed files:
 ├── LOCK/
 │   ├── setup-lock.py
 │   ├── termux-lock.py
-│   └── termux-lock-config.py
+│   ├── termux-lock-config.py
+│   └── lock_fingerprint.py
 │
 └── User/
     └── user_info.json
@@ -418,6 +446,7 @@ Then copy the updated files:
 cp setup-lock.py ~/.my_bin/LOCK/
 cp termux-lock.py ~/.my_bin/LOCK/
 cp termux-lock-config.py ~/.my_bin/LOCK/
+cp lock_fingerprint.py ~/.my_bin/LOCK/
 Make them executable:
 chmod +x ~/.my_bin/LOCK/*.py
 🧪 Development
